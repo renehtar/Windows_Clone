@@ -1,410 +1,437 @@
-import React, { useState, useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { useFileSystem } from '../../contexts/FileSystemContext';
 import {
-  rootFolder,
-  findChildrenFolder,
-  findObject,
-  createFolder,
-  deleteFolder,
-  defaultUser,
-} from '../../folderStructure';
+  COMMAND_HELP,
+  findExecutable,
+  folderErrorToMessage,
+  listFolderContents,
+  makeDirectories,
+  removeDirectories,
+  resolveFolder,
+  splitCommandLine,
+  tokenizeCommandLine,
+} from '../../utils/promptCommands';
 import './prompt.scss';
 
-const themes = {
+const DEFAULT_THEME = { color: 'whitesmoke', background: '#222' };
+const THEMES = {
+  0: DEFAULT_THEME,
   1: { color: 'red', background: '#fff' },
   2: { color: '#297dff', background: '#222' },
-  0: { color: 'whitesmoke', background: '#222' },
 };
 
+const INITIAL_HISTORY = [
+  `Microsoft Windows [versão 20.2.32702.2002]
+(c) Microsoft Corporation. Todos os direitos reservados.`,
+];
+
+const EMPTY_TAB_STATE = { key: '', index: 0 };
+
+/**
+ * Último espaço fora de aspas. Necessário para completar `"minha pasta`
+ * sem quebrar o texto citado em vários tokens.
+ */
+function getCompletionContext(value) {
+  let quote = null;
+  let lastSpaceIndex = -1;
+
+  for (let index = 0; index < value.length; index += 1) {
+    const character = value[index];
+
+    if (quote) {
+      if (character === quote) {
+        quote = null;
+      }
+
+      continue;
+    }
+
+    if (character === '"' || character === "'") {
+      quote = character;
+      continue;
+    }
+
+    if (character === ' ') {
+      lastSpaceIndex = index;
+    }
+  }
+
+  return {
+    prefix: value.slice(0, lastSpaceIndex + 1),
+    word: value.slice(lastSpaceIndex + 1),
+  };
+}
+
 export default function Prompt({ openWindow }) {
+  const { rootFolder, defaultUser } = useFileSystem();
   const [currentFolder, setCurrentFolder] = useState(defaultUser);
-  const [currentPath, setCurrentPath] = useState(`${currentFolder.path}>`);
-  const [promptValue, setPromptValue] = useState(currentPath);
-  const [textareaStyle, setTextareaStyle] = useState(themes[0]);
-  const [generalHistory, setGeneralHistory] = useState([]);
-  const [commandsList, setCommandsList] = useState([]);
-  const [currentCommandIndex, setCurrentCommandIndex] = useState(0);
-  const [countTab, setCountTab] = useState(0);
-  const [matchingItemsTab, setMatchingItemsTab] = useState(null);
+  const [promptValue, setPromptValue] = useState(
+    () => `${defaultUser.path}>`
+  );
+  const [theme, setTheme] = useState(DEFAULT_THEME);
+  const [history, setHistory] = useState(INITIAL_HISTORY);
+  const [commandHistory, setCommandHistory] = useState([]);
+  const [historyIndex, setHistoryIndex] = useState(-1);
+  const [tabState, setTabState] = useState(EMPTY_TAB_STATE);
   const cmdRef = useRef(null);
   const textareaRef = useRef(null);
 
-  const handlePromptChange = (newValue) => {
-    const updatedValue = newValue.startsWith(currentPath)
-      ? newValue
-      : currentPath + newValue.substring(currentPath.length);
+  const promptPath = `${currentFolder.path}>`;
 
-    setPromptValue(updatedValue);
+  const printEntries = (...entries) => {
+    setHistory((previousHistory) => [...previousHistory, ...entries]);
   };
 
-  const setInGeneralHistory = (text) =>
-    setGeneralHistory((prev) => [...prev, text]);
+  const runCommands = (line) => {
+    let workingFolder = currentFolder;
+    let shouldClear = false;
+    const outputs = [];
+    const executables = [];
 
-  const handleCommands = (e) => {
-    const commands = promptValue.substring(currentPath.length).trim();
-    const commandList = commands.split('&').map((command) => command.trim());
-    let currentFolderObj = findObject(rootFolder, currentFolder.name, true);
-    const updateCurrentFolderObj = (newObj) => (currentFolderObj = newObj);
+    for (const rawCommand of splitCommandLine(line)) {
+      const tokens = tokenizeCommandLine(rawCommand);
 
-    for (const command of commandList) {
-      const parts = command.split(' ');
-      const mainCommand = parts[0].toLowerCase();
-      const argumentsCommand = parts.slice(1).join(' ').split('/');
-      const reservedCommands = {
-        color: () => handleStyleTextarea(argumentsCommand),
-        cls: () => handleClear(e),
-        cd: () =>
-          handleCDFolders(
-            e,
-            argumentsCommand,
-            currentFolderObj,
-            updateCurrentFolderObj
-          ),
-        dir: () => handleDirFolders(e, currentFolderObj),
-        mkdir: () =>
-          handleCreateAndDeleteFolders(
-            argumentsCommand,
-            currentFolderObj,
-            'create'
-          ),
-        rmdir: () =>
-          handleCreateAndDeleteFolders(
-            argumentsCommand,
-            currentFolderObj,
-            'delete'
-          ),
-        help: () => handleHelp(reservedCommands, argumentsCommand),
-      };
-
-      const regex =
-        /^(?:'[^']*'|"[^"]*"|[_a-zA-Z][_a-zA-Z0-9]*|\.\.|[-_a-zA-Z][-_a-zA-Z0-9]*)\.(exe)$/;
-
-      if (command.match(regex)) {
-        const executable = findObject(
-          rootFolder,
-          currentFolder.name,
-          true
-        ).files.find(
-          (file) =>
-            file.name.toLowerCase() ===
-            command
-              .toLowerCase()
-              .replace(`.${file.extension}`, '')
-              .replace(/^["']|['"]$/g, '') +
-              `.${file.extension}`
-        );
-
-        return openWindow(executable);
+      if (!tokens.length) {
+        continue;
       }
 
-      if (reservedCommands.hasOwnProperty(mainCommand)) {
-        reservedCommands[mainCommand]();
-      } else {
-        setInGeneralHistory(
-          `'${command}' não é reconhecido como um comando interno ou externo, um programa operável ou um arquivo em lotes.`
-        );
-      }
-    }
-  };
+      const [commandToken, ...args] = tokens;
+      const commandName = commandToken.toLowerCase();
 
-  function handleClear(e) {
-    e.preventDefault();
-    setGeneralHistory([]);
-  }
+      switch (commandName) {
+        case 'cls': {
+          shouldClear = true;
+          outputs.length = 0;
+          break;
+        }
 
-  function handleHelp(reservedCommands, argumentsCommand) {
-    const commandsDescription = {
-      color:
-        'COLOR - Define as cores padrão do primeiro plano e da tela de fundo do console.',
-      cls: 'CLS - Limpa a tela.',
-      cd: 'CD - Exibe o nome do diretório atual ou faz alterações nele.',
-      dir: 'DIR - Exibe uma lista de arquivos ou subdiretórios em um diretório.',
-      mkdir: 'MKDIR - Cria um diretório.',
-      rmdir: 'RMDIR - Remove um diretório.',
-      help: 'HELP - Fornece informações de ajuda sobre comandos do Windows.',
-    };
-
-    if (reservedCommands.hasOwnProperty(argumentsCommand[0])) {
-      return setInGeneralHistory(commandsDescription[argumentsCommand[0]]);
-    }
-
-    for (const command in reservedCommands) {
-      setInGeneralHistory(commandsDescription[command]);
-    }
-  }
-
-  function handleCreateAndDeleteFolders(
-    argumentsCommand,
-    currentFolderObj,
-    action
-  ) {
-    if (argumentsCommand.length > 1)
-      return setInGeneralHistory('A sintaxe do comando está incorreta.');
-
-    const pathsToBeCreate =
-      /^"[^"]*"$/.test(argumentsCommand[0]) ||
-      /^[\w_]+$/.test(argumentsCommand[0])
-        ? argumentsCommand
-        : argumentsCommand[0].split(' ');
-    let folderByCreated = currentFolderObj;
-
-    pathsToBeCreate.forEach((path) => {
-      const name = pathsToBeCreate[0].includes('\\')
-        ? pathsToBeCreate[0].split('\\')[0]
-        : path.replace(/["']/g, '');
-      const exists = currentFolderObj.subfolders.some(
-        (subfolder) => subfolder.name.toLowerCase() === name.toLowerCase()
-      );
-
-      if (action === 'create') {
-        if (!exists) {
-          if (pathsToBeCreate[0].includes('\\')) {
-            const folders = pathsToBeCreate[0]
-              .split('\\')
-              .filter((name) => name !== '');
-
-            for (let folderName of folders) {
-              createFolder(folderName, folderByCreated);
-              folderByCreated = findObject(rootFolder, folderName, true);
-            }
-
-            return;
+        case 'color': {
+          if (!args.length) {
+            setTheme(DEFAULT_THEME);
+            break;
           }
 
-          createFolder(name, folderByCreated);
-        } else {
-          setInGeneralHistory(`Já existe uma subpasta ou um arquivo ${path}.`);
+          const nextTheme = THEMES[args[0]];
 
-          pathsToBeCreate.length > 1 &&
-            setInGeneralHistory(`Erro ao processar: ${path}.`);
+          if (nextTheme) {
+            setTheme(nextTheme);
+          } else {
+            outputs.push('COR: cor inválida.');
+          }
+
+          break;
         }
-      } else if (action === 'delete') {
-        if (exists) {
-          deleteFolder(name, folderByCreated);
-        } else {
-          setInGeneralHistory(
-            'O sistema não pode encontrar o arquivo especificado.'
+
+        case 'cd': {
+          if (!args.length) {
+            outputs.push(workingFolder.path);
+            break;
+          }
+
+          const nextFolder = resolveFolder(
+            workingFolder,
+            args.join(' '),
+            rootFolder
           );
+
+          if (nextFolder) {
+            workingFolder = nextFolder;
+          } else {
+            outputs.push('O sistema não pode encontrar o caminho especificado.');
+          }
+
+          break;
+        }
+
+        case 'dir': {
+          const items = listFolderContents(workingFolder);
+          outputs.push(
+            items.length ? items : 'O diretório está vazio.'
+          );
+          break;
+        }
+
+        case 'mkdir':
+        case 'md': {
+          const paths = args.filter((argument) => !argument.startsWith('/'));
+
+          if (!paths.length) {
+            outputs.push('A sintaxe do comando está incorreta.');
+            break;
+          }
+
+          const errors = makeDirectories(workingFolder, paths);
+          outputs.push(...errors.map(folderErrorToMessage));
+          break;
+        }
+
+        case 'rmdir':
+        case 'rd': {
+          const paths = args.filter((argument) => !argument.startsWith('/'));
+
+          if (!paths.length) {
+            outputs.push('A sintaxe do comando está incorreta.');
+            break;
+          }
+
+          const errors = removeDirectories(workingFolder, paths);
+          outputs.push(...errors.map(folderErrorToMessage));
+          break;
+        }
+
+        case 'help': {
+          const requestedCommand = args[0]?.toLowerCase();
+
+          if (requestedCommand) {
+            outputs.push(
+              COMMAND_HELP[requestedCommand] ||
+                `Nenhuma entrada de ajuda encontrada para "${requestedCommand}".`
+            );
+          } else {
+            outputs.push(...Object.values(COMMAND_HELP));
+          }
+
+          break;
+        }
+
+        default: {
+          const executable = findExecutable(workingFolder, commandToken);
+
+          if (executable) {
+            executables.push(executable);
+          } else {
+            outputs.push(
+              `'${rawCommand}' não é reconhecido como um comando interno ou externo, um programa operável ou um arquivo em lotes.`
+            );
+          }
         }
       }
-    });
-  }
-
-  function handleDirFolders(e, currentFolderObj) {
-    e.preventDefault();
-    const subfoldersAndFiles = currentFolderObj.subfolders
-      .filter((subfolder) => subfolder.name !== 'Acesso rápido')
-      .concat(currentFolderObj.files);
-
-    subfoldersAndFiles.length &&
-      setGeneralHistory((prev) => [...prev, subfoldersAndFiles]);
-  }
-
-  function handleCDFolders(
-    e,
-    pathFolders,
-    currentFolderObj,
-    updateCurrentFolderObj
-  ) {
-    e.preventDefault();
-    let newCurrentObj;
-
-    const cleanedPathNames = pathFolders.map((pathFolder) =>
-      pathFolder.replace(/^['"]|['"]$/g, '')
-    );
-
-    if (cleanedPathNames[0] === '..' && currentFolderObj.parent) {
-      newCurrentObj = currentFolderObj.parent;
-    } else {
-      newCurrentObj = cleanedPathNames.reduce(
-        (accumulator, currentPathName) =>
-          findChildrenFolder(accumulator, currentPathName),
-        currentFolderObj
-      );
     }
-    if (newCurrentObj) {
-      setCurrentFolder(newCurrentObj);
-      setCurrentPath(`${newCurrentObj.path}>`);
-      setPromptValue(`${newCurrentObj.path}>`);
-      updateCurrentFolderObj(newCurrentObj);
-    } else {
-      setInGeneralHistory(
-        `O sistema não pode encontrar o caminho especificado.`
-      );
-    }
-  }
 
-  const handleStyleTextarea = (index) => {
-    const theme = themes[index] ? themes[index] : textareaStyle;
-    setTextareaStyle(theme);
+    if (shouldClear) {
+      setHistory([]);
+    }
+
+    if (outputs.length) {
+      printEntries(...outputs);
+    }
+
+    if (workingFolder !== currentFolder) {
+      setCurrentFolder(workingFolder);
+      setPromptValue(`${workingFolder.path}>`);
+    }
+
+    executables.forEach((executable) => openWindow?.(executable));
   };
 
-  const scrollCmdRefToBottom = () =>
-    (cmdRef.current.scrollTop = cmdRef.current.scrollHeight);
-
-  const handleKeyAction = (e) => {
-    if (e.key === 'Backspace') {
-      setMatchingItemsTab(null);
-      setCountTab(0);
+  const navigateHistory = (direction) => {
+    if (!commandHistory.length) {
+      return;
     }
 
-    const actions = {
-      Enter: () => {
-        const currentCommand = promptValue.substring(currentPath.length);
-        setInGeneralHistory(`${currentPath}${currentCommand}`);
-        setPromptValue(currentPath);
-        setCommandsList((prev) => [...prev, currentCommand]);
-        handleCommands(e);
-        setCurrentCommandIndex((prev) => prev + 1);
-        setMatchingItemsTab(null);
-        setCountTab(0);
-      },
-      Tab: () => {
-        const currentPrompt = promptValue.substring(currentPath.length);
-        const currentFolderObj = findObject(
-          rootFolder,
-          currentFolder.name,
-          true
-        );
-        const subfoldersOfCurrentFolder = currentFolderObj.subfolders
-          ?.filter((subfolder) => subfolder.name !== 'Acesso rápido')
-          .concat(currentFolderObj.files);
+    const nextIndex = Math.min(
+      commandHistory.length - 1,
+      Math.max(-1, historyIndex + direction)
+    );
 
-        let updatedPrompt;
+    setHistoryIndex(nextIndex);
+    setPromptValue(
+      promptPath +
+        (nextIndex === -1
+          ? ''
+          : commandHistory[commandHistory.length - 1 - nextIndex])
+    );
+    setTabState(EMPTY_TAB_STATE);
+  };
 
-        const lastCharacter = currentPrompt[currentPrompt.length - 1];
-        const words = currentPrompt.split(' ');
-        const lastSetQuotes = currentPrompt.match(/"[^"]*"(?=[^"]*$)/);
-        const wordComplete = lastSetQuotes
-          ? lastSetQuotes[0]
-          : words[words.length - 1];
-        const currentMatchingItemsTab = matchingItemsTab
-          ? matchingItemsTab
-          : subfoldersOfCurrentFolder.filter((obj) =>
-              obj.name.toLowerCase().startsWith(wordComplete.toLowerCase())
-            );
+  const handleTabCompletion = () => {
+    const typed = promptValue.slice(promptPath.length);
+    const { prefix, word } = getCompletionContext(typed);
+    const strippedWord = word.replace(/^["']|["']$/g, '');
+    const normalizedWord = strippedWord.toLowerCase();
+    const items = [...currentFolder.subfolders, ...currentFolder.files];
+    const canCompleteCommand =
+      !prefix.trim() && !word.startsWith('"') && !word.startsWith("'");
+    const commandCandidates = canCompleteCommand
+      ? Object.keys(COMMAND_HELP)
+          .filter((command) => command.startsWith(normalizedWord))
+          .map((command) => ({ id: `command-${command}`, name: command }))
+      : [];
+    const itemCandidates = items
+      .filter((item) => item.name.toLowerCase().startsWith(normalizedWord))
+      .map((item) => ({ id: item.id, name: item.name }));
+    const candidates = [...commandCandidates, ...itemCandidates];
 
+    if (!candidates.length) {
+      setTabState(EMPTY_TAB_STATE);
+      return;
+    }
+
+    const tabKey = `${promptPath}|${prefix}|${normalizedWord}`;
+    const nextIndex =
+      tabState.key === tabKey
+        ? (tabState.index + 1) % candidates.length
+        : 0;
+    const completion = candidates[nextIndex].name;
+    const replacement = completion.includes(' ')
+      ? `"${completion}"`
+      : completion;
+
+    setPromptValue(promptPath + prefix + replacement);
+    setTabState({ key: tabKey, index: nextIndex });
+  };
+
+  const handleSubmit = () => {
+    const typedLine = promptValue.slice(promptPath.length);
+    const trimmedLine = typedLine.trim();
+
+    printEntries(`${promptPath}${typedLine}`);
+    setPromptValue(promptPath);
+    setHistoryIndex(-1);
+    setTabState(EMPTY_TAB_STATE);
+
+    if (!trimmedLine) {
+      return;
+    }
+
+    setCommandHistory((previousCommands) => [...previousCommands, trimmedLine]);
+    runCommands(trimmedLine);
+  };
+
+  const handleKeyDown = (event) => {
+    const textarea = event.currentTarget;
+    const { selectionStart, selectionEnd } = textarea;
+
+    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'a') {
+      event.preventDefault();
+      textarea.setSelectionRange(promptPath.length, textarea.value.length);
+      return;
+    }
+
+    switch (event.key) {
+      case 'Enter':
+        event.preventDefault();
+        handleSubmit();
+        break;
+
+      case 'Tab':
+        event.preventDefault();
+        handleTabCompletion();
+        break;
+
+      case 'ArrowUp':
+        event.preventDefault();
+        navigateHistory(1);
+        break;
+
+      case 'ArrowDown':
+        event.preventDefault();
+        navigateHistory(-1);
+        break;
+
+      case 'ArrowLeft':
         if (
-          lastCharacter?.match(/[a-zA-Z'"]/) &&
-          currentMatchingItemsTab?.length > 0
+          selectionStart <= promptPath.length &&
+          selectionEnd <= promptPath.length
         ) {
-          setMatchingItemsTab(currentMatchingItemsTab);
-          const promptReplace = currentMatchingItemsTab[countTab].name.includes(
-            ' '
-          )
-            ? `"${currentMatchingItemsTab[countTab].name}"`
-            : currentMatchingItemsTab[countTab].name;
-          updatedPrompt =
-            currentPath + currentPrompt.replace(wordComplete, promptReplace);
+          event.preventDefault();
+          textarea.setSelectionRange(promptPath.length, promptPath.length);
         }
+        break;
 
-        if (!lastCharacter || lastCharacter.includes(' ')) {
-          setMatchingItemsTab(subfoldersOfCurrentFolder);
-          const promptReplace = subfoldersOfCurrentFolder[
-            countTab
-          ].name.includes(' ')
-            ? ` "${subfoldersOfCurrentFolder[countTab].name}"`
-            : subfoldersOfCurrentFolder[countTab].name;
-          updatedPrompt =
-            currentPath +
-            currentPrompt.replace(
-              lastCharacter === undefined ? wordComplete : lastCharacter,
-              promptReplace
-            );
-        }
+      case 'Home':
+        event.preventDefault();
+        textarea.setSelectionRange(promptPath.length, promptPath.length);
+        break;
 
-        setPromptValue((prev) =>
-          updatedPrompt === undefined ? prev : updatedPrompt
-        );
-        setCountTab((prev) =>
-          prev >= currentMatchingItemsTab.length - 1 ? 0 : prev + 1
-        );
-      },
-      ArrowUp: () => {
+      case 'Backspace':
         if (
-          currentCommandIndex - 1 < commandsList.length &&
-          currentCommandIndex > 0
+          selectionStart <= promptPath.length &&
+          selectionEnd <= promptPath.length
         ) {
-          setCurrentCommandIndex(currentCommandIndex - 1);
-          setPromptValue(currentPath + commandsList[currentCommandIndex - 1]);
+          event.preventDefault();
         }
-      },
-      ArrowDown: () => {
-        if (
-          currentCommandIndex < commandsList.length &&
-          currentCommandIndex !== commandsList.length
-        ) {
-          setCurrentCommandIndex(currentCommandIndex + 1);
-          setPromptValue(
-            currentCommandIndex >= commandsList.length - 1
-              ? currentPath
-              : `${currentPath}${commandsList[currentCommandIndex + 1]}`
-          );
-        }
-      },
-      _arrowsLRDefaultMoviment: (direction) => {
-        const cursorPosition = e.target.selectionStart;
-        const inputValue = e.target.value;
+        break;
 
-        if (
-          inputValue.substring(0, cursorPosition).length <=
-            currentPath.length &&
-          direction === 'left'
-        ) {
-          e.preventDefault();
-          e.target.selectionStart = currentPath.length;
+      case 'Delete':
+        if (selectionStart < promptPath.length) {
+          event.preventDefault();
         }
-      },
-      ArrowLeft: () => actions._arrowsLRDefaultMoviment('left'),
-      ArrowRight: () => actions._arrowsLRDefaultMoviment('right'),
-    };
+        break;
 
-    const action = actions[e.key];
-    if (action) {
-      action.name === 'ArrowRight' || action.name === 'ArrowLeft'
-        ? ''
-        : e.preventDefault();
-      action();
+      default:
+        break;
+    }
+  };
+
+  const handlePromptChange = (event) => {
+    const nextValue = event.target.value;
+    // Quando o usuário seleciona tudo (inclusive o prefixo) e digita, o
+    // navegador substitui o valor inteiro. Nesse caso o texto digitado deve
+    // ser mantido depois do prefixo, e não descartado.
+    const typedText = nextValue.startsWith(promptPath)
+      ? nextValue.slice(promptPath.length)
+      : nextValue;
+
+    setPromptValue(promptPath + typedText);
+    setTabState(EMPTY_TAB_STATE);
+  };
+
+  const handlePromptSelect = (event) => {
+    const textarea = event.currentTarget;
+
+    if (textarea.selectionStart < promptPath.length) {
+      textarea.setSelectionRange(
+        promptPath.length,
+        Math.max(textarea.selectionEnd, promptPath.length)
+      );
     }
   };
 
   useEffect(() => {
-    setGeneralHistory([
-      `Microsoft Windows [versão 20.2.32702.2002]
-    (c) Microsoft Corporation. Todos os direitos reservados.`,
-    ]);
+    const textarea = textareaRef.current;
 
-    if (textareaRef.current) {
-      textareaRef.current.focus();
-      textareaRef.current.setSelectionRange(
-        textareaRef.current.value.length,
-        textareaRef.current.value.length
-      );
+    if (!textarea) {
+      return;
     }
+
+    textarea.focus();
+    textarea.setSelectionRange(textarea.value.length, textarea.value.length);
   }, []);
 
   useEffect(() => {
-    scrollCmdRefToBottom();
-  }, [generalHistory]);
+    const commandContainer = cmdRef.current;
+
+    if (commandContainer) {
+      commandContainer.scrollTop = commandContainer.scrollHeight;
+    }
+  }, [history]);
 
   return (
-    <label className="cmd" ref={cmdRef}>
-      {generalHistory.length > 0 && (
-        <ul className="displayCMD" style={textareaStyle}>
-          {generalHistory.map((historic, index) =>
-            typeof historic === 'string' ? (
-              <li key={index}>{historic}</li>
-            ) : (
-              <li key={index}>
-                {historic.map((h) => (
+    <div className="cmd" ref={cmdRef}>
+      {history.length > 0 && (
+        <ul className="displayCMD" style={theme}>
+          {history.map((entry, index) =>
+            Array.isArray(entry) ? (
+              <li key={`items-${index}`} className="lsLine">
+                {entry.map((item) => (
                   <p
                     className="lsItem"
                     style={{
-                      color: h.type === 'folder' ? '#36cd7b' : '#bbd72c',
+                      color:
+                        item.type === 'folder' ? '#36cd7b' : '#bbd72c',
                     }}
-                    key={h.name}
-                  >{`${h.name}${h.type === 'folder' ? '/' : ''}`}</p>
+                    key={item.id}
+                  >
+                    <span className="dirTag">
+                      {item.type === 'folder' ? '<DIR>' : '     '}
+                    </span>
+                    {item.name}
+                  </p>
                 ))}
               </li>
+            ) : (
+              <li key={`line-${index}`}>{entry}</li>
             )
           )}
         </ul>
@@ -412,11 +439,16 @@ export default function Prompt({ openWindow }) {
       <textarea
         className="prompt"
         ref={textareaRef}
-        style={textareaStyle}
+        style={theme}
         value={promptValue}
-        onChange={({ target }) => handlePromptChange(target.value)}
-        onKeyDown={handleKeyAction}
-      ></textarea>
-    </label>
+        onChange={handlePromptChange}
+        onSelect={handlePromptSelect}
+        onKeyDown={handleKeyDown}
+        spellCheck={false}
+        autoCapitalize="off"
+        autoComplete="off"
+        aria-label="Prompt de comando"
+      />
+    </div>
   );
 }

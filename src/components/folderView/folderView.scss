@@ -1,10 +1,16 @@
 .folderView {
   display: flex;
   flex-direction: column;
-  height: auto;
+  height: 100%;
   min-width: 5rem;
   flex: 1;
   overflow: hidden;
+
+  .emptyFolder {
+    padding: 1rem;
+    color: #666;
+    font-size: 0.8rem;
+  }
 
   ul {
     display: flex;
@@ -12,7 +18,7 @@
     flex: 1;
     gap: 0.5rem;
     padding: 0.4rem 1rem;
-    overflow-y: scroll;
+    overflow-y: auto;
     align-content: flex-start;
 
     li {
@@ -30,6 +36,10 @@
         background: #d7f6fd;
       }
 
+      &:focus-visible {
+        border-color: #80c2d3;
+      }
+
       &.active {
         border: 1px solid #80c2d3;
         background: #a5ddeb;
@@ -37,19 +47,27 @@
 
       .icons {
         display: flex;
+        align-items: center;
+        justify-content: center;
+        flex-shrink: 0;
         height: 2.6rem;
-        position: relative;
 
-        :nth-child(2) {
-          position: absolute;
+        img {
           width: auto;
-          height: 70%;
-          margin-left: 36%;
-          place-self: flex-end;
+          height: 2.2rem;
+          -webkit-user-drag: none;
         }
       }
 
       .infos {
+        min-width: 0;
+
+        p {
+          overflow: hidden;
+          text-overflow: ellipsis;
+          white-space: nowrap;
+        }
+
         p:nth-child(2) {
           color: #888;
         }

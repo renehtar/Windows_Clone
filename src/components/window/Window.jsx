@@ -1,91 +1,196 @@
-import React, { useState, useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { Rnd } from 'react-rnd';
-import './window.scss';
 import {
   CloseOutlined,
-  FullscreenOutlined,
   FullscreenExitOutlined,
+  FullscreenOutlined,
   MinusOutlined,
 } from '@ant-design/icons';
+import Icon from '../icon/Icon';
+import './window.scss';
+
+const WINDOW_MIN_WIDTH = 300;
+const WINDOW_MIN_HEIGHT = 160;
+const WINDOW_DEFAULT_WIDTH = 450;
+const WINDOW_DEFAULT_HEIGHT = 300;
+
+function clamp(value, min, max) {
+  return Math.min(max, Math.max(min, value));
+}
+
+function getInitialSize(desktopSize) {
+  return {
+    width: Math.min(
+      WINDOW_DEFAULT_WIDTH,
+      Math.max(WINDOW_MIN_WIDTH, desktopSize.width - 40)
+    ),
+    height: Math.min(
+      WINDOW_DEFAULT_HEIGHT,
+      Math.max(WINDOW_MIN_HEIGHT, desktopSize.height - 40)
+    ),
+  };
+}
+
+function getInitialPosition(desktopSize, size) {
+  const maxX = Math.max(0, desktopSize.width - size.width);
+  const maxY = Math.max(0, desktopSize.height - size.height);
+
+  return {
+    x: Math.round(Math.random() * maxX),
+    y: Math.round(Math.random() * maxY),
+  };
+}
 
 export default function Window({
   windowApp,
   img,
   onClose,
   onMinimize,
-  setActiveWindow,
+  onActivate,
   isActive,
+  desktopSize,
   children,
 }) {
-  const standardWindowSize = { width: 450, height: 300 };
-  const [size, setSize] = useState(standardWindowSize);
-  const [position, setPosition] = useState({
-    x: Math.random() * (window.innerWidth - standardWindowSize.width),
-    y: Math.random() * (window.innerHeight - (standardWindowSize.height + 80)),
-  });
+  const [size, setSize] = useState(() => getInitialSize(desktopSize));
+  const [position, setPosition] = useState(() =>
+    getInitialPosition(desktopSize, size)
+  );
   const [isMaximized, setIsMaximized] = useState(false);
-  const [originalSize, setOriginalSize] = useState(size);
-  const [originalPosition, setOriginalPosition] = useState(position);
+  const [restoreState, setRestoreState] = useState(null);
 
-  const toggleMaximize = () => {
+  useEffect(() => {
     if (isMaximized) {
-      setSize(originalSize);
-      setPosition(originalPosition);
-    } else {
-      setOriginalSize(size);
-      setOriginalPosition(position);
-      setSize({ width: window.innerWidth, height: window.innerHeight });
-      setPosition({ x: 0, y: 0 });
+      const nextWidth = Math.max(WINDOW_MIN_WIDTH, desktopSize.width);
+      const nextHeight = Math.max(WINDOW_MIN_HEIGHT, desktopSize.height);
+
+      if (size.width !== nextWidth || size.height !== nextHeight) {
+        setSize({ width: nextWidth, height: nextHeight });
+      }
+
+      if (position.x !== 0 || position.y !== 0) {
+        setPosition({ x: 0, y: 0 });
+      }
+
+      return;
     }
-    setIsMaximized(!isMaximized);
-  };
 
-  const handlePosition = (e, d) => {
-    const maxXPosition =
-      window.innerWidth - parseInt(String(size.width).replace(/px$/, '')) - 1;
+    const nextWidth = Math.min(size.width, Math.max(WINDOW_MIN_WIDTH, desktopSize.width));
+    const nextHeight = Math.min(
+      size.height,
+      Math.max(WINDOW_MIN_HEIGHT, desktopSize.height)
+    );
 
-    setPosition({ x: d.x, y: d.y });
+    if (nextWidth !== size.width || nextHeight !== size.height) {
+      setSize({ width: nextWidth, height: nextHeight });
+    }
+
+    const maxX = Math.max(0, desktopSize.width - nextWidth);
+    const maxY = Math.max(0, desktopSize.height - nextHeight);
 
     if (
-      ((d.x <= 0 || d.x >= maxXPosition) && !isMaximized) ||
-      (d.y <= 0 && !isMaximized)
-    )
-      toggleMaximize();
+      position.x < 0 ||
+      position.y < 0 ||
+      position.x > maxX ||
+      position.y > maxY
+    ) {
+      setPosition({
+        x: clamp(position.x, 0, maxX),
+        y: clamp(position.y, 0, maxY),
+      });
+    }
+  }, [desktopSize, isMaximized, position, size]);
+
+  const toggleMaximize = () => {
+    if (isMaximized && restoreState) {
+      setSize(restoreState.size);
+      setPosition(restoreState.position);
+      setRestoreState(null);
+      setIsMaximized(false);
+      return;
+    }
+
+    setRestoreState({ size, position });
+    setSize({
+      width: Math.max(WINDOW_MIN_WIDTH, desktopSize.width),
+      height: Math.max(WINDOW_MIN_HEIGHT, desktopSize.height),
+    });
+    setPosition({ x: 0, y: 0 });
+    setIsMaximized(true);
   };
 
-  useEffect(() => setActiveWindow(), []);
+  const handleDragStop = (event, data) => {
+    if (isMaximized) {
+      return;
+    }
+
+    if (data.y <= 0) {
+      toggleMaximize();
+      return;
+    }
+
+    setPosition({ x: data.x, y: data.y });
+  };
+
+  const handleResizeStop = (event, direction, ref, delta, nextPosition) => {
+    const width = parseFloat(ref.style.width) || size.width;
+    const height = parseFloat(ref.style.height) || size.height;
+
+    setSize({
+      width: Math.max(WINDOW_MIN_WIDTH, width),
+      height: Math.max(WINDOW_MIN_HEIGHT, height),
+    });
+    setPosition({ x: nextPosition.x, y: nextPosition.y });
+  };
 
   return (
     <Rnd
-      className={`window ${isActive && 'active'} ${
-        isMaximized && 'maximized'
-      } ${windowApp.isMinimized && 'minimized'}`}
+      className={`window ${isActive ? 'active' : ''} ${
+        isMaximized ? 'maximized' : ''
+      } ${windowApp.isMinimized ? 'minimized' : ''}`}
       size={size}
       position={position}
-      onDragStop={handlePosition}
-      onResizeStop={(e, direction, ref, delta, position) => {
-        setSize({ width: ref.style.width, height: ref.style.height });
-        setPosition({ ...position });
-      }}
-      bounds="window"
+      bounds="parent"
+      minWidth={WINDOW_MIN_WIDTH}
+      minHeight={WINDOW_MIN_HEIGHT}
+      disableDragging={isMaximized}
+      enableResizing={!isMaximized}
       dragHandleClassName="title-bar"
-      onMouseDown={setActiveWindow}
-      minWidth={300}
-      minHeight={160}
+      onMouseDown={() => onActivate(windowApp.id)}
+      onDragStop={handleDragStop}
+      onResizeStop={handleResizeStop}
     >
       <div className="title-bar">
         <div className="title" onDoubleClick={toggleMaximize}>
-          <img src={img} />
-          {windowApp.title}
+          {img ? <Icon src={img} alt="" /> : null}
+          <span>{windowApp.title}</span>
         </div>
         <div className="buttons">
-          <button className="button minimize-button" onClick={onMinimize}>
+          <button
+            type="button"
+            className="button minimize-button"
+            onClick={() => onMinimize(windowApp.id)}
+            aria-label={`Minimizar ${windowApp.title}`}
+          >
             <MinusOutlined />
           </button>
-          <button className="button maximize-button" onClick={toggleMaximize}>
+          <button
+            type="button"
+            className="button maximize-button"
+            onClick={toggleMaximize}
+            aria-label={
+              isMaximized
+                ? `Restaurar ${windowApp.title}`
+                : `Maximizar ${windowApp.title}`
+            }
+          >
             {isMaximized ? <FullscreenExitOutlined /> : <FullscreenOutlined />}
           </button>
-          <button className="button close-button" onClick={onClose}>
+          <button
+            type="button"
+            className="button close-button"
+            onClick={() => onClose(windowApp.id)}
+            aria-label={`Fechar ${windowApp.title}`}
+          >
             <CloseOutlined />
           </button>
         </div>

@@ -1,32 +1,24 @@
-import React, { useContext } from 'react';
 import { BarsOutlined } from '@ant-design/icons';
 import dataApps from '../../utils/windowsStartApps';
-import './windowsHomeContent.scss';
 import Icon from '../icon/Icon';
-import { startWindowsContext } from '../modalStartWindows/ModalStartWindows';
+import { useStartWindows } from '../../contexts/StartWindowsContext';
+import './windowsHomeContent.scss';
 
-export default function WindowsHomeContent({
-  active,
-  focusedApp,
-  setWindowsHomeActive,
-}) {
-  const { setIsActive } = useContext(startWindowsContext);
+const SUGGESTED_APPS = [...dataApps.suggested.apps].sort((first, second) =>
+  first.name.localeCompare(second.name, 'pt-BR', { sensitivity: 'base' })
+);
+
+export default function WindowsHomeContent({ active, onClose }) {
+  const { setIsActive } = useStartWindows();
 
   const handleWindowsShutdown = () => {
     setIsActive(true);
-    setWindowsHomeActive(false);
+    onClose();
   };
 
   return (
-    <ul
-      className={`windowsHomeContent ${
-        active && focusedApp === 'init' ? 'active' : ''
-      }`}
-    >
-      <li
-        className="index column"
-        style={{ transition: active && '0.25s ease-out' }}
-      >
+    <ul className={`windowsHomeContent ${active ? 'active' : ''}`}>
+      <li className="index column">
         <span className="init">
           <BarsOutlined />
           <p>Iniciar</p>
@@ -35,7 +27,9 @@ export default function WindowsHomeContent({
           {dataApps.index.apps.map((app) => (
             <li
               className="program"
-              onClick={app.name === 'Desligar' ? handleWindowsShutdown : null}
+              onClick={
+                app.name === 'Desligar' ? handleWindowsShutdown : undefined
+              }
               key={app.name}
             >
               <Icon className="icon" src={app.icon} alt="" />
@@ -44,10 +38,10 @@ export default function WindowsHomeContent({
           ))}
         </ul>
       </li>
-      <li className="column" style={{ transition: active && '0.27s ease-out' }}>
+      <li className="column">
         <p>Sugeridos</p>
         <ul className="programs">
-          {dataApps.suggested.apps.sort().map((app) => (
+          {SUGGESTED_APPS.map((app) => (
             <li className="program" key={app.name}>
               <Icon className="icon" src={app.icon} alt="" />
               <p>{app.name}</p>
@@ -55,7 +49,7 @@ export default function WindowsHomeContent({
           ))}
         </ul>
       </li>
-      <li className="column" style={{ transition: active && '0.29s ease-out' }}>
+      <li className="column">
         <div className="categories">
           <p>Produtividade</p>
           <ul className="programs">

@@ -6,7 +6,8 @@
   width: 100vw;
   height: 100vh;
   position: absolute;
-  z-index: 3;
+  inset: 0;
+  z-index: 30;
   visibility: hidden;
   opacity: 0;
   transition: 0.4s ease-in-out;
@@ -18,6 +19,7 @@
 
     .modal {
       width: 20%;
+      min-width: 8rem;
       img {
         cursor: pointer;
       }
@@ -28,12 +30,21 @@
     display: flex;
     flex-direction: column;
     align-items: center;
+    gap: 1rem;
     width: 100%;
     transition: 0.5s ease-in-out;
     overflow: hidden;
 
     img {
+      width: 100%;
       cursor: default;
+    }
+
+    p {
+      color: #cfcfcf;
+      font-size: 0.85rem;
+      letter-spacing: 0.02em;
+      text-align: center;
     }
   }
 }

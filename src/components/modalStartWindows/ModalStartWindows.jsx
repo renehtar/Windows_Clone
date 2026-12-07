@@ -1,30 +1,39 @@
-import React, { useState, useEffect, createContext, useContext } from 'react';
+import { useEffect } from 'react';
 import Icon from '../icon/Icon';
+import { useStartWindows } from '../../contexts/StartWindowsContext';
 import './modalStartWindows.scss';
 
-export const startWindowsContext = createContext();
-
-export const StartWindowsProvider = ({ children }) => {
-  const [isActive, setIsActive] = useState(true);
-
-  return (
-    <startWindowsContext.Provider value={{ isActive, setIsActive }}>
-      {children}
-    </startWindowsContext.Provider>
-  );
-};
+const WINDOWS_LOGO = '/windows-logo.svg';
 
 export default function ModalStartWindows() {
-  const { isActive, setIsActive } = useContext(startWindowsContext);
+  const { isActive, setIsActive } = useStartWindows();
 
   useEffect(() => {
-    setIsActive(true);
-  }, []);
+    if (!isActive) {
+      return undefined;
+    }
+
+    const handleKeyDown = (event) => {
+      if (event.key === 'Enter' || event.key === ' ' || event.key === 'Escape') {
+        event.preventDefault();
+        setIsActive(false);
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isActive, setIsActive]);
 
   return (
-    <div className={`modalContainer ${isActive ? 'active' : ''}`}>
-      <div className="modal" onClick={() => setIsActive(false)}>
-        <Icon src="https://upload.wikimedia.org/wikipedia/commons/c/c1/Windows_icon_logo.png" />
+    <div
+      className={`modalContainer ${isActive ? 'active' : ''}`}
+      onClick={() => setIsActive(false)}
+      role="presentation"
+      aria-hidden={!isActive}
+    >
+      <div className="modal">
+        <Icon src={WINDOWS_LOGO} alt="Windows" />
+        <p>Clique ou pressione Enter para entrar</p>
       </div>
     </div>
   );

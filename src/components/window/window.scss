@@ -16,8 +16,10 @@
   border-radius: 0;
 }
 
+/* react-rnd aplica `display: inline-block` via style inline; por isso o
+   `!important` é necessário para esconder a janela minimizada. */
 .window.minimized {
-  z-index: -1;
+  display: none !important;
 }
 
 .title-bar {
@@ -33,6 +35,7 @@
     display: flex;
     align-items: center;
     flex: 1;
+    min-width: 0;
     gap: 0.5rem;
     padding-left: 0.2rem;
     font-weight: bold;
@@ -41,6 +44,12 @@
     img {
       height: 1rem;
       -webkit-user-drag: none;
+    }
+
+    span {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
     }
   }
 }
@@ -72,7 +81,9 @@
 .content {
   display: flex;
   flex-direction: column;
+  min-height: 0;
   height: calc(100% - 1.5rem);
+  overflow: hidden;
   background-color: #5c5c5c;
 
   ::-webkit-scrollbar {

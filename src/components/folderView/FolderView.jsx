@@ -1,57 +1,76 @@
-import React, { useState } from 'react';
+import { useState } from 'react';
+import Icon from '../icon/Icon';
+import { listFolderContents } from '../../utils/promptCommands';
 import './folderView.scss';
+
+function truncateString(value, maxLength) {
+  if (value.length <= maxLength) {
+    return value;
+  }
+
+  return `${value.slice(0, maxLength - 3)}...`;
+}
 
 export default function FolderView({
   folder,
-  handleOpeningFolders,
+  searchTerm,
+  onNavigate,
   openWindow,
-  setFolderHistory,
 }) {
-  const [selectedItem, setSelectedItem] = useState(null);
+  const [selectedItemId, setSelectedItemId] = useState(null);
 
-  const handleFoldersAndFiles = (item) => {
+  const normalizedSearch = searchTerm.trim().toLowerCase();
+  const items = listFolderContents(folder).filter((item) =>
+    item.name.toLowerCase().includes(normalizedSearch)
+  );
+
+  const handleOpenItem = (item) => {
     if (item.type === 'folder') {
-      setFolderHistory((prev) => [...prev, item]);
-      handleOpeningFolders(item);
-    } else {
-      openWindow(item);
+      onNavigate(item);
+      return;
     }
+
+    openWindow(item);
   };
 
-  const truncateString = (str, maxLen) => {
-    return str.length > maxLen ? str.slice(0, maxLen - 3) + '...' : str;
+  const handleItemKeyDown = (event, item) => {
+    if (event.key === 'Enter' || event.key === ' ') {
+      event.preventDefault();
+      handleOpenItem(item);
+    }
   };
 
   return (
     <div className="folderView">
-      <ul>
-        {[...folder.subfolders, ...folder.files].map((item) => (
-          <li
-            tabIndex="0"
-            key={item.name}
-            className={selectedItem?.name.includes(item.name) ? 'active' : ''}
-            onClick={() => setSelectedItem(item)}
-            onDoubleClick={() => handleFoldersAndFiles(item)}
-            onKeyUp={({ key }) =>
-              key === 'Enter' && handleFoldersAndFiles(item)
-            }
-          >
-            <div className="icons">
-              {item.type === 'folder' && (
-                <img
-                  src="https://winaero.com/blog/wp-content/uploads/2018/11/folder-icon-big-256.png"
-                  alt="folder icon"
-                />
-              )}
-              <img src={item.icon} alt="item icon" />
-            </div>
-            <div className="infos">
-              <p title={item.name}>{truncateString(item.name, 28)}</p>
-              {folder.name === 'Acesso rápido' && <p>Este Computador</p>}
-            </div>
-          </li>
-        ))}
-      </ul>
+      {items.length === 0 ? (
+        <p className="emptyFolder">
+          {normalizedSearch
+            ? 'Nenhum item corresponde à pesquisa.'
+            : 'Esta pasta está vazia.'}
+        </p>
+      ) : (
+        <ul>
+          {items.map((item) => (
+            <li
+              tabIndex={0}
+              key={item.id}
+              className={selectedItemId === item.id ? 'active' : ''}
+              onClick={() => setSelectedItemId(item.id)}
+              onDoubleClick={() => handleOpenItem(item)}
+              onKeyDown={(event) => handleItemKeyDown(event, item)}
+              aria-selected={selectedItemId === item.id}
+            >
+              <div className="icons">
+                <Icon src={item.icon} alt="" />
+              </div>
+              <div className="infos">
+                <p title={item.name}>{truncateString(item.name, 28)}</p>
+                {folder.name === 'Acesso rápido' && <p>Este Computador</p>}
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
     </div>
   );
 }

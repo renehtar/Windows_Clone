@@ -2,8 +2,10 @@
   display: flex;
   justify-content: space-between;
   height: 2rem;
-  z-index: 1;
+  position: relative;
+  z-index: 10;
   background: rgba(0 62 63 / 65%);
+  font-size: 0.8rem;
 
   .left,
   .right {
@@ -11,6 +13,8 @@
     height: inherit;
     width: fit-content;
     gap: 0.1rem;
+    margin: 0;
+    padding: 0;
   }
 
   .right {
@@ -29,6 +33,7 @@
 
     .toColumn {
       flex-direction: column;
+      justify-content: center;
       font-size: 0.6rem;
     }
 
@@ -51,8 +56,21 @@
 
     .appIcon {
       height: 80%;
+      width: auto;
     }
   }
+}
+
+.visuallyHidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
 }
 
 .windowsStart,
@@ -70,6 +88,12 @@
   height: 100%;
   transition: 0.2s ease;
   color: white;
+  cursor: default;
+
+  &:focus-visible {
+    outline: 2px solid #7ec8f7;
+    outline-offset: -2px;
+  }
 
   &:hover {
     .windowsStartIcon {
@@ -85,48 +109,95 @@
 .app {
   border-bottom: 2px solid transparent;
   position: relative;
+  cursor: default;
 
   .suspendedWindowContainer {
     display: flex;
-    gap: 0.1rem;
+    gap: 0.25rem;
+    padding: 0.2rem;
     opacity: 0;
     visibility: hidden;
     position: absolute;
     color: white;
     bottom: 100%;
     left: 50%;
+    z-index: 2;
+    border-radius: 0.3rem;
+    background: rgba(24, 24, 24, 0.95);
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.4);
     transform: translateX(-50%);
-    transition-delay: 500ms;
+    transition: opacity 0.15s ease, visibility 0.15s ease;
+    transition-delay: 300ms;
 
     .windowPreview {
       width: 6rem;
-      height: 4.8rem;
+      height: 5.4rem;
+      padding: 0.2rem;
+      border: 1px solid rgba(255, 255, 255, 0.15);
+      border-radius: 0.2rem;
+      background: #202020;
+      cursor: pointer;
+
+      &.minimized {
+        opacity: 0.65;
+      }
+
+      &:hover {
+        border-color: rgba(255, 255, 255, 0.5);
+      }
 
       .headerPreview {
         display: flex;
         justify-content: space-between;
-        margin-top: -0.5rem;
+        align-items: center;
+        gap: 0.2rem;
+        overflow: hidden;
 
         & * {
           font-size: 0.5rem;
         }
 
+        h2 {
+          overflow: hidden;
+          text-overflow: ellipsis;
+          white-space: nowrap;
+        }
+
         .closeWindow {
-          width: 0.5rem;
-          text-align: center;
-          cursor: default;
+          width: 0.9rem;
+          height: 0.9rem;
+          flex-shrink: 0;
+          padding: 0;
+          border: none;
+          border-radius: 0.1rem;
+          color: inherit;
+          font-size: 0.65rem;
+          line-height: 1;
+          background: transparent;
+          cursor: pointer;
 
           &:hover {
-            background-color: red;
+            color: white;
+            background-color: #c42b1c;
           }
         }
       }
 
-      .container {
-        transform: scale(0.3);
-        transform-origin: center;
-        margin: -5.5rem -7rem;
-        pointer-events: none;
+      .previewBody {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 0.2rem;
+        height: calc(100% - 1rem);
+        color: #d7d7d7;
+        font-size: 0.55rem;
+
+        .previewIcon {
+          width: 1.6rem;
+          height: 1.6rem;
+          object-fit: contain;
+        }
       }
     }
   }
@@ -163,6 +234,8 @@
     outline: none;
     padding-left: 1.8rem;
     border: 2px solid rgba(0, 0, 0, 0);
+    border-radius: 0.2rem;
+    background: rgba(255, 255, 255, 0.9);
 
     &:hover {
       border: 2px solid #b6b6b6;

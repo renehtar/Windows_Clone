@@ -22,3 +22,7 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Instruções e descobertas locais de agentes de IA (não versionar)
+AGENTS.md
+.ai/

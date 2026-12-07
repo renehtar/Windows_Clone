@@ -1,13 +1,18 @@
-import React, { useState } from 'react';
+import { useState } from 'react';
 import './activateWindows.scss';
 
 export default function ActivateWindows() {
-  const [hidden, setHidden] = useState(false);
+  const [isHidden, setIsHidden] = useState(false);
 
   return (
-    <div className={`activateWindows ${hidden && 'hidden'}`}>
+    <div className={`activateWindows ${isHidden ? 'hidden' : ''}`}>
       <div className="closeContainer">
-        <button className="close" onClick={() => setHidden(true)}>
+        <button
+          type="button"
+          className="close"
+          onClick={() => setIsHidden(true)}
+          aria-label="Fechar aviso de ativação"
+        >
           X
         </button>
       </div>

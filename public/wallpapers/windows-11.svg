@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1920 1080" role="img" aria-label="Papel de parede abstrato azul">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#04182d" />
+      <stop offset="0.55" stop-color="#0a3a63" />
+      <stop offset="1" stop-color="#062744" />
+    </linearGradient>
+    <radialGradient id="glow" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#6fd4ff" stop-opacity="0.85" />
+      <stop offset="0.45" stop-color="#2f8fd8" stop-opacity="0.5" />
+      <stop offset="1" stop-color="#0b2f52" stop-opacity="0" />
+    </radialGradient>
+    <linearGradient id="petal" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#a8ecff" stop-opacity="0.95" />
+      <stop offset="1" stop-color="#1a6cb0" stop-opacity="0.05" />
+    </linearGradient>
+    <filter id="blur">
+      <feGaussianBlur stdDeviation="14" />
+    </filter>
+  </defs>
+  <rect width="1920" height="1080" fill="url(#bg)" />
+  <circle cx="960" cy="540" r="560" fill="url(#glow)" filter="url(#blur)" />
+  <g transform="translate(960 540)">
+    <g fill="url(#petal)" opacity="0.85">
+      <ellipse rx="150" ry="420" transform="rotate(0) translate(0 -170)" />
+      <ellipse rx="150" ry="420" transform="rotate(60) translate(0 -170)" />
+      <ellipse rx="150" ry="420" transform="rotate(120) translate(0 -170)" />
+      <ellipse rx="150" ry="420" transform="rotate(180) translate(0 -170)" />
+      <ellipse rx="150" ry="420" transform="rotate(240) translate(0 -170)" />
+      <ellipse rx="150" ry="420" transform="rotate(300) translate(0 -170)" />
+    </g>
+    <circle r="90" fill="#d6f6ff" opacity="0.75" filter="url(#blur)" />
+  </g>
+  <rect width="1920" height="1080" fill="#000" opacity="0.08" />
+</svg>

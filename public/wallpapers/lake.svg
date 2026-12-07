@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 900" role="img" aria-label="Paisagem estilizada com lago e montanhas">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#0b2a4a" />
+      <stop offset="0.45" stop-color="#3f7fa8" />
+      <stop offset="0.7" stop-color="#e8a56b" />
+      <stop offset="1" stop-color="#f6d6a8" />
+    </linearGradient>
+    <linearGradient id="water" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#204b63" />
+      <stop offset="1" stop-color="#0a2334" />
+    </linearGradient>
+    <linearGradient id="mountain" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#1c3b52" />
+      <stop offset="1" stop-color="#0d2233" />
+    </linearGradient>
+  </defs>
+  <rect width="1600" height="900" fill="url(#sky)" />
+  <circle cx="1180" cy="420" r="70" fill="#ffdf9e" opacity="0.9" />
+  <path d="M0 520 240 330 420 470 640 290 900 500 1100 380 1330 520 1600 410V900H0Z" fill="url(#mountain)" />
+  <path d="M0 560 300 470 520 560 760 440 1020 560 1260 480 1600 570V900H0Z" fill="#0a1c29" opacity="0.85" />
+  <rect y="560" width="1600" height="340" fill="url(#water)" />
+  <path d="M240 560h520l-80 240H160Z" fill="#ffdf9e" opacity="0.08" />
+  <g fill="#06131d">
+    <path d="M120 620h18v120h-18zM160 600h14v140h-14zM200 640h22v100h-22zM260 610h16v130h-16zM310 650h20v90h-20zM1380 620h18v120h-18zM1420 600h14v140h-14zM1460 640h22v100h-22z" />
+  </g>
+  <g stroke="#ffdf9e" stroke-opacity="0.25" stroke-width="3">
+    <path d="M420 680h420M520 730h300M350 790h520" />
+  </g>
+</svg>
